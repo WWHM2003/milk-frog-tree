@@ -139,6 +139,7 @@
 
     // 应用状态
     let wishes = [];
+    let wishRevision = 0;
     let selectedColor = 'crimson';
     let selectedSeal = '🐸';
     let pendingPhotoDataUrl = '';
@@ -405,15 +406,19 @@
 
     btnDeleteWish.addEventListener('click', async () => {
       const wish = wishes.find((w) => w.id === activeWishId);
-      if (!wish) return;
+      if (!wish || btnDeleteWish.disabled || !FrogTree.storage.canDeleteWish(wish)) return;
+      btnDeleteWish.disabled = true;
       try {
         await FrogTree.storage.deleteWish(wish.id);
+        wishRevision++;
         wishes = wishes.filter((w) => w.id !== wish.id);
-        closeModal(readModal);
+        if (activeWishId === wish.id) closeModal(readModal);
         syncWishesTo3D();
         showToast('已把这封祝福信封从 3D 圣诞树上轻轻取下');
       } catch (err) {
         showToast(err.message || '撤下失败');
+      } finally {
+        btnDeleteWish.disabled = false;
       }
     });
 
@@ -571,7 +576,8 @@
           photo: pendingPhotoDataUrl || ''
         });
 
-        wishes.push(savedWish);
+        wishRevision++;
+        if (!wishes.some(w => w.id === savedWish.id)) wishes.push(savedWish);
 
         closeModal(composeModal);
         syncWishesTo3D(savedWish.id);
@@ -622,7 +628,7 @@
             </span>
             ${
               w.photo
-                ? `<img class="drawer-item-thumb" src="${w.photo}" alt="附带照片缩略图" />`
+                ? `<img class="drawer-item-thumb" src="${escapeHtml(w.photo)}" alt="附带照片缩略图" />`
                 : ''
             }
           </button>
@@ -887,6 +893,7 @@
       btnVerifyAdmin.disabled = true;
       try {
         await FrogTree.storage.verifyAdminKey(inputAdminKey.value);
+        inputAdminKey.value = '';
         closeModal(adminModal);
         syncAdminUI();
         showToast('🛡️ 树主管理模式已开启！点开任意信封即可撤下');
@@ -902,25 +909,35 @@
     syncAdminUI();
 
     // 加载数据并挂载到 3D 圣诞树；若为多人在线模式，定时静默拉取朋友的新寄语
-    wishes = await FrogTree.storage.loadWishes();
-    syncWishesTo3D();
+    async function refreshWishes(initial) {
+      // 写入、撤下或更新列表后，忽略更早发出的读取请求。
+      const revision = ++wishRevision;
+      try {
+        const latest = await FrogTree.storage.loadWishes();
+        if (revision !== wishRevision) return;
+        const previous = new Map(wishes.map(w => [w.id, w]));
+        const added = latest.filter(w => !previous.has(w.id));
+        const changedOwner = latest.some(w => previous.get(w.id)?.isMine !== w.isMine);
+        if (!initial && !added.length && latest.length === wishes.length && !changedOwner) return;
+        wishes = latest;
+        const newest = initial ? null : added[added.length - 1];
+        syncWishesTo3D(newest?.id);
+        if (!readModal.hidden) {
+          const current = wishes.find(w => w.id === activeWishId);
+          if (current) btnDeleteWish.hidden = !FrogTree.storage.canDeleteWish(current);
+          else closeModal(readModal);
+        }
+        if (newest) showToast(`💌 刚刚收到「${newest.author}」挂上的新寄语！`);
+      } catch (err) {
+        if (initial) showToast('寄语暂时加载失败，请稍后刷新');
+      }
+    }
+
+    await refreshWishes(true);
 
     if (FrogTree.storage.isOnlineShared()) {
       const pollMs = Math.max(8000, Number(cfg.pollIntervalMs || 15000));
-      window.setInterval(async () => {
-        try {
-          const latest = await FrogTree.storage.loadWishes();
-          const prevIds = new Set(wishes.map((w) => w.id));
-          const added = latest.filter((w) => !prevIds.has(w.id));
-          if (added.length > 0 || latest.length !== wishes.length) {
-            wishes = latest;
-            syncWishesTo3D(added.length > 0 ? added[added.length - 1].id : null);
-            if (added.length > 0) {
-              showToast(`💌 刚刚收到「${added[added.length - 1].author}」挂上的新寄语！`);
-            }
-          }
-        } catch (_) {}
-      }, pollMs);
+      window.setInterval(() => refreshWishes(false), pollMs);
     }
   });
 })(window);

@@ -19,19 +19,31 @@
 
   let verifiedAdminKey = '';
   try {
-    verifiedAdminKey = sessionStorage.getItem(ADMIN_SESSION_KEY) || '';
+    if (hasSupabaseConfig()) {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    } else {
+      verifiedAdminKey = sessionStorage.getItem(ADMIN_SESSION_KEY) || '';
+    }
   } catch (_) {}
 
   function getClientToken() {
+    function newToken() {
+      if (global.crypto?.randomUUID) return global.crypto.randomUUID();
+      if (global.crypto?.getRandomValues) {
+        const bytes = global.crypto.getRandomValues(new Uint8Array(16));
+        return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      }
+      return 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    }
     try {
       let token = localStorage.getItem(CLIENT_TOKEN_KEY);
       if (!token) {
-        token = 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+        token = newToken();
         localStorage.setItem(CLIENT_TOKEN_KEY, token);
       }
       return token;
     } catch (_) {
-      return 'u-session-' + Math.random().toString(36).slice(2, 10);
+      return newToken();
     }
   }
 
@@ -281,6 +293,22 @@
     return `${base}/rest/v1/${path}`;
   }
 
+  async function callSupabaseRpc(name, args, errorMessage) {
+    const res = await fetch(getSupabaseRestUrl(`rpc/${name}`), {
+      method: 'POST',
+      headers: getSupabaseHeaders(),
+      body: JSON.stringify(args)
+    });
+    if (!res.ok) {
+      const result = await res.json().catch(() => ({}));
+      const missing = result.code === 'PGRST202';
+      const error = new Error(missing ? '请先在 Supabase 运行新版摘信脚本' : errorMessage);
+      error.code = result.code;
+      throw error;
+    }
+    return res.json();
+  }
+
   function mapSupabaseRow(row) {
     return {
       id: row.id,
@@ -292,7 +320,7 @@
       likes: Number(row.likes || 0),
       createdAt: Number(row.created_at || Date.now()),
       isSample: Boolean(row.is_sample),
-      ownerToken: row.owner_token || ''
+      isMine: row.is_mine === true
     };
   }
 
@@ -336,21 +364,19 @@
     await detectMode();
 
     if (activeMode === 'supabase') {
+      let rows;
       try {
-        const res = await fetch(
-          getSupabaseRestUrl('wishes?select=*&order=created_at.asc'),
-          { headers: getSupabaseHeaders(), cache: 'no-store' }
-        );
-        if (!res.ok) throw new Error('Supabase load failed');
-        const rows = await res.json();
-        if (Array.isArray(rows) && rows.length > 0) {
-          return rows.map(mapSupabaseRow);
-        }
-        // 首次建表为空时展示示例祝福（用户写第一封后即自动上云）
-        return SAMPLE_WISHES.slice();
-      } catch (_) {
-        return SAMPLE_WISHES.slice();
+        rows = await callSupabaseRpc('list_tree_wishes', { client_token: clientToken }, '云端寄语读取失败');
+      } catch (error) {
+        // 先上线前端时，旧数据库仍可提供公开的寄语内容。
+        if (error.code !== 'PGRST202') throw error;
+        const res = await fetch(getSupabaseRestUrl(
+          'wishes?select=id,author,message,color,seal,photo,likes,created_at,is_sample&order=created_at.asc'
+        ), { headers: getSupabaseHeaders(), cache: 'no-store' });
+        if (!res.ok) throw new Error('云端寄语读取失败');
+        rows = await res.json();
       }
+      return rows.map(mapSupabaseRow);
     }
 
     if (activeMode === 'api') {
@@ -385,7 +411,7 @@
     if (activeMode === 'supabase') {
       const res = await fetch(getSupabaseRestUrl('wishes'), {
         method: 'POST',
-        headers: Object.assign({}, getSupabaseHeaders(), { Prefer: 'return=representation' }),
+        headers: Object.assign({}, getSupabaseHeaders(), { Prefer: 'return=minimal' }),
         body: JSON.stringify({
           id: payload.id,
           author: payload.author,
@@ -400,8 +426,7 @@
         })
       });
       if (!res.ok) throw new Error('云端保存失败，请检查 Supabase 表权限配置');
-      const rows = await res.json();
-      return rows && rows[0] ? mapSupabaseRow(rows[0]) : payload;
+      return payload;
     }
 
     if (activeMode === 'api') {
@@ -463,6 +488,15 @@
       throw new Error('请输入树主管理口令');
     }
 
+    if (activeMode === 'supabase') {
+      const verified = await callSupabaseRpc(
+        'verify_tree_admin', { admin_key: key }, '云端暂时无法验证树主口令'
+      );
+      if (verified !== true) throw new Error('树主口令不正确或尚未在 Supabase 设置');
+      verifiedAdminKey = key;
+      return true;
+    }
+
     if (activeMode === 'api') {
       const res = await fetch(`${getApiBase()}/api/admin/verify`, {
         method: 'POST',
@@ -502,14 +536,12 @@
     await detectMode();
 
     if (activeMode === 'supabase') {
-      const query = isAdminMode()
-        ? `wishes?id=eq.${encodeURIComponent(id)}`
-        : `wishes?id=eq.${encodeURIComponent(id)}&owner_token=eq.${encodeURIComponent(clientToken)}`;
-      const res = await fetch(getSupabaseRestUrl(query), {
-        method: 'DELETE',
-        headers: getSupabaseHeaders()
-      });
-      if (!res.ok) throw new Error('撤下失败');
+      const deleted = await callSupabaseRpc(
+        'delete_tree_wish',
+        { wish_id: id, client_token: clientToken, admin_key: verifiedAdminKey || null },
+        '云端撤下失败，请稍后重试'
+      );
+      if (deleted !== true) throw new Error('无法撤下这封寄语。请确认它仍在树上，并使用原设备或有效的树主口令。');
       return;
     }
 
@@ -535,7 +567,7 @@
   function isOwnWish(wish) {
     if (!wish || wish.isSample) return false;
     if (activeMode === 'local') return true;
-    return wish.isMine === true || (wish.ownerToken && wish.ownerToken === clientToken);
+    return wish.isMine === true || wish.ownerToken === clientToken;
   }
 
   function canDeleteWish(wish) {
