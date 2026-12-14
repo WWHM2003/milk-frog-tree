@@ -15,6 +15,12 @@
   const FALLBACK_KEY = 'milk_frog_tree_wishes_v1';
   const SEEDED_KEY = 'milk_frog_tree_seeded_v1';
   const CLIENT_TOKEN_KEY = 'milk_frog_tree_client_token_v1';
+  const ADMIN_SESSION_KEY = 'milk_frog_tree_admin_key_v1';
+
+  let verifiedAdminKey = '';
+  try {
+    verifiedAdminKey = sessionStorage.getItem(ADMIN_SESSION_KEY) || '';
+  } catch (_) {}
 
   function getClientToken() {
     try {
@@ -450,25 +456,71 @@
     return nextLikes;
   }
 
+  async function verifyAdminKey(inputKey) {
+    await detectMode();
+    const key = String(inputKey || '').trim();
+    if (!key) {
+      throw new Error('请输入树主管理口令');
+    }
+
+    if (activeMode === 'api') {
+      const res = await fetch(`${getApiBase()}/api/admin/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminKey: key })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || '树主口令不正确');
+      }
+    } else {
+      const expected = String(getConfig().adminKey || 'frog2026').trim();
+      if (key !== expected) {
+        throw new Error('树主口令不正确');
+      }
+    }
+
+    verifiedAdminKey = key;
+    try {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, key);
+    } catch (_) {}
+    return true;
+  }
+
+  function logoutAdmin() {
+    verifiedAdminKey = '';
+    try {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    } catch (_) {}
+  }
+
+  function isAdminMode() {
+    return Boolean(verifiedAdminKey);
+  }
+
   async function deleteWish(id) {
     await detectMode();
 
     if (activeMode === 'supabase') {
-      const res = await fetch(
-        getSupabaseRestUrl(`wishes?id=eq.${encodeURIComponent(id)}&owner_token=eq.${encodeURIComponent(clientToken)}`),
-        {
-          method: 'DELETE',
-          headers: getSupabaseHeaders()
-        }
-      );
+      const query = isAdminMode()
+        ? `wishes?id=eq.${encodeURIComponent(id)}`
+        : `wishes?id=eq.${encodeURIComponent(id)}&owner_token=eq.${encodeURIComponent(clientToken)}`;
+      const res = await fetch(getSupabaseRestUrl(query), {
+        method: 'DELETE',
+        headers: getSupabaseHeaders()
+      });
       if (!res.ok) throw new Error('撤下失败');
       return;
     }
 
     if (activeMode === 'api') {
+      const headers = { 'X-Client-Token': clientToken };
+      if (verifiedAdminKey) {
+        headers['X-Admin-Key'] = verifiedAdminKey;
+      }
       const res = await fetch(`${getApiBase()}/api/wishes/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { 'X-Client-Token': clientToken }
+        headers
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -484,6 +536,12 @@
     if (!wish || wish.isSample) return false;
     if (activeMode === 'local') return true;
     return wish.isMine === true || (wish.ownerToken && wish.ownerToken === clientToken);
+  }
+
+  function canDeleteWish(wish) {
+    if (!wish) return false;
+    if (isAdminMode()) return true;
+    return isOwnWish(wish);
   }
 
   /**
@@ -537,6 +595,10 @@
     getMode: () => activeMode,
     isOnlineShared: () => activeMode === 'api' || activeMode === 'supabase',
     isOwnWish,
+    canDeleteWish,
+    isAdminMode,
+    verifyAdminKey,
+    logoutAdmin,
     loadWishes,
     createWish,
     updateWishLikes,

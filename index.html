@@ -358,10 +358,16 @@
         <button type="button" class="filter-chip" data-filter="photo">📸 含照片</button>
       </div>
 
+      <div class="admin-banner" id="drawerAdminBanner" hidden>
+        <span>🛡️ 树主管理模式已开启：点开任意信封即可撤下</span>
+        <button type="button" id="btnExitAdminInline" class="admin-exit-link">退出</button>
+      </div>
+
       <div class="drawer-list" id="drawerList"></div>
 
       <div class="drawer-footer">
         <button type="button" class="primary-btn full-width" id="btnDrawerCompose">✉️ 我也要写一封挂上树</button>
+        <button type="button" class="admin-entry-btn" id="btnAdminEntry">🔑 树主管理</button>
       </div>
     </div>
   </aside>
@@ -412,6 +418,39 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       树主管理口令验证弹窗
+       ============================================================ -->
+  <div class="modal-backdrop" id="adminModal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle" hidden>
+    <div class="modal-card admin-card">
+      <button class="modal-close" type="button" data-close-modal="adminModal" aria-label="关闭树主口令窗口">✕</button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">🛡️ 仅限树主本人使用</span>
+        <h2 id="adminModalTitle">输入树主管理口令</h2>
+      </div>
+
+      <form id="adminForm" class="compose-form" novalidate>
+        <div class="form-row">
+          <label for="inputAdminKey">管理口令</label>
+          <input
+            id="inputAdminKey"
+            type="password"
+            autocomplete="current-password"
+            placeholder="请输入树主口令（默认 frog2026，可在 Render 环境变量 ADMIN_KEY 修改）"
+            required
+          />
+        </div>
+
+        <p class="form-error" id="adminError" role="alert" hidden></p>
+
+        <div class="form-actions">
+          <button type="button" class="secondary-btn" data-close-modal="adminModal">取消</button>
+          <button type="submit" class="primary-btn" id="btnVerifyAdmin">进入树主模式</button>
+        </div>
+      </form>
     </div>
   </div>
 

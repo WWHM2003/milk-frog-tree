@@ -16,6 +16,7 @@ const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
+const ADMIN_KEY = String(process.env.ADMIN_KEY || 'frog2026').trim();
 const ROOT_DIR = __dirname;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT_DIR, 'data'));
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
@@ -106,13 +107,21 @@ function saveWishesToDisk(list) {
 
 let wishesCache = loadWishesFromDisk();
 
+function isValidAdminKey(provided) {
+  if (!ADMIN_KEY || !provided) return false;
+  const a = Buffer.from(String(provided).trim(), 'utf8');
+  const b = Buffer.from(ADMIN_KEY, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 function sendJson(res, statusCode, data) {
   const body = JSON.stringify(data);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Client-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Client-Token, X-Admin-Key',
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS'
   });
   res.end(body);
@@ -197,11 +206,12 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = decodeURIComponent(urlObj.pathname);
   const reqToken = String(req.headers['x-client-token'] || '').trim().slice(0, 64);
+  const reqAdminKey = String(req.headers['x-admin-key'] || '').trim().slice(0, 64);
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Client-Token',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Client-Token, X-Admin-Key',
       'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS'
     });
     res.end();
@@ -211,6 +221,22 @@ const server = http.createServer(async (req, res) => {
   // -------------------- API 路由 --------------------
   if (pathname === '/api/health' && req.method === 'GET') {
     sendJson(res, 200, { ok: true, mode: 'api', count: wishesCache.length });
+    return;
+  }
+
+  // 树主管理口令校验：POST /api/admin/verify
+  if (pathname === '/api/admin/verify' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const key = String(body.adminKey || reqAdminKey || '').trim();
+      if (isValidAdminKey(key)) {
+        sendJson(res, 200, { ok: true });
+      } else {
+        sendJson(res, 401, { ok: false, error: '树主口令不正确，请重试' });
+      }
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err.message || '校验失败' });
+    }
     return;
   }
 
@@ -283,7 +309,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 撤下自己写的祝福：DELETE /api/wishes/:id
+  // 撤下祝福：DELETE /api/wishes/:id（普通访客仅可撤下自己写的；树主口令可撤下任意一封含示例信）
   const deleteMatch = pathname.match(/^\/api\/wishes\/([^/]+)$/);
   if (deleteMatch && req.method === 'DELETE') {
     const wishId = deleteMatch[1];
@@ -293,7 +319,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const target = wishesCache[idx];
-    if (target.isSample || !target.ownerToken || target.ownerToken !== reqToken) {
+    const isAdmin = isValidAdminKey(reqAdminKey);
+    const isOwner = !target.isSample && target.ownerToken && target.ownerToken === reqToken;
+    if (!isAdmin && !isOwner) {
       sendJson(res, 403, { error: '只能撤下自己写下的寄语哦' });
       return;
     }

@@ -47,10 +47,21 @@
     const hoverEnvSnippet = document.getElementById('hoverEnvSnippet');
 
     // 顶部与外围控制栏
+    const brandOrbEl = document.querySelector('.brand-orb');
     const brandTitleEl = document.querySelector('.brand-title');
     const btnAutoRotate = document.getElementById('btnAutoRotate');
     const btnShare = document.getElementById('btnShare');
     const btnWishList = document.getElementById('btnWishList');
+
+    // 树主管理弹窗与入口
+    const adminModal = document.getElementById('adminModal');
+    const adminForm = document.getElementById('adminForm');
+    const inputAdminKey = document.getElementById('inputAdminKey');
+    const adminError = document.getElementById('adminError');
+    const btnVerifyAdmin = document.getElementById('btnVerifyAdmin');
+    const btnAdminEntry = document.getElementById('btnAdminEntry');
+    const drawerAdminBanner = document.getElementById('drawerAdminBanner');
+    const btnExitAdminInline = document.getElementById('btnExitAdminInline');
 
     // 分享弹窗
     const shareModal = document.getElementById('shareModal');
@@ -163,6 +174,7 @@
         !wishDrawer.hidden ||
         !captureModal.hidden ||
         !shareModal.hidden ||
+        !adminModal.hidden ||
         !photoLightbox.hidden
       );
     }
@@ -188,7 +200,7 @@
       });
     });
 
-    [composeModal, readModal, wishDrawer, captureModal, shareModal].forEach((backdrop) => {
+    [composeModal, readModal, wishDrawer, captureModal, shareModal, adminModal].forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) closeModal(backdrop);
       });
@@ -203,6 +215,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!photoLightbox.hidden) closeModal(photoLightbox);
+      else if (!adminModal.hidden) closeModal(adminModal);
       else if (!shareModal.hidden) closeModal(shareModal);
       else if (!captureModal.hidden) closeModal(captureModal);
       else if (!readModal.hidden) closeModal(readModal);
@@ -321,7 +334,9 @@
 
       readLikes.textContent = String(wish.likes || 0);
       btnLikeWish.classList.toggle('liked', likedIds.has(wish.id));
-      btnDeleteWish.hidden = !FrogTree.storage.isOwnWish(wish);
+      const canDel = FrogTree.storage.canDeleteWish(wish);
+      btnDeleteWish.hidden = !canDel;
+      btnDeleteWish.textContent = FrogTree.storage.isAdminMode() ? '撤下（树主）' : '撤下';
 
       openModal(readModal);
     }
@@ -809,6 +824,82 @@
       const ok = await copyTextWithFallback(shareInvitePreview.value);
       showToast(ok ? '✨ 邀请语和链接已复制，快去发给朋友吧！' : '请手动复制上方邀请文案');
     });
+
+    // ============================================================
+    // 树主管理口令模式（可删掉树上任意一封信封）
+    // ============================================================
+    function syncAdminUI() {
+      const isAdmin = FrogTree.storage.isAdminMode();
+      drawerAdminBanner.hidden = !isAdmin;
+      btnAdminEntry.classList.toggle('active', isAdmin);
+      btnAdminEntry.textContent = isAdmin ? '🛡️ 树主管理中 · 点击退出' : '🔑 树主管理';
+    }
+
+    function openAdminPrompt() {
+      adminError.hidden = true;
+      adminError.textContent = '';
+      inputAdminKey.value = '';
+      openModal(adminModal);
+      window.setTimeout(() => inputAdminKey.focus(), 80);
+    }
+
+    function handleAdminLogout() {
+      FrogTree.storage.logoutAdmin();
+      syncAdminUI();
+      showToast('已退出树主管理模式');
+    }
+
+    btnAdminEntry.addEventListener('click', () => {
+      if (FrogTree.storage.isAdminMode()) {
+        handleAdminLogout();
+      } else {
+        closeModal(wishDrawer);
+        openAdminPrompt();
+      }
+    });
+
+    btnExitAdminInline.addEventListener('click', handleAdminLogout);
+
+    // 快捷彩蛋入口：连点左上角奶蛙头像 3 下直接打开树主口令窗口
+    if (brandOrbEl) {
+      let tapCount = 0;
+      let tapTimer = null;
+      brandOrbEl.style.cursor = 'pointer';
+      brandOrbEl.addEventListener('click', () => {
+        tapCount++;
+        if (tapTimer) window.clearTimeout(tapTimer);
+        if (tapCount >= 3) {
+          tapCount = 0;
+          if (FrogTree.storage.isAdminMode()) {
+            handleAdminLogout();
+          } else {
+            openAdminPrompt();
+          }
+        } else {
+          tapTimer = window.setTimeout(() => { tapCount = 0; }, 750);
+        }
+      });
+    }
+
+    adminForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      adminError.hidden = true;
+      btnVerifyAdmin.disabled = true;
+      try {
+        await FrogTree.storage.verifyAdminKey(inputAdminKey.value);
+        closeModal(adminModal);
+        syncAdminUI();
+        showToast('🛡️ 树主管理模式已开启！点开任意信封即可撤下');
+      } catch (err) {
+        adminError.textContent = (err && err.message) || '口令验证失败';
+        adminError.hidden = false;
+        inputAdminKey.focus();
+      } finally {
+        btnVerifyAdmin.disabled = false;
+      }
+    });
+
+    syncAdminUI();
 
     // 加载数据并挂载到 3D 圣诞树；若为多人在线模式，定时静默拉取朋友的新寄语
     wishes = await FrogTree.storage.loadWishes();
