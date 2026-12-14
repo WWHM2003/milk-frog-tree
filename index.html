@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>奶蛙圣诞树 · 3D 星夜旋转许愿树</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- Three.js 全屏 3D 舞台容器 -->
+  <div id="canvasContainer" class="canvas-container" aria-label="3D 可旋转奶蛙圣诞树舞台"></div>
+
+  <!-- 电影感柔和暗角与氛围光层 -->
+  <div id="vignetteOverlay" class="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- 3D 空间投影跟随层：奶蛙气泡 & 信封/照片悬浮预览 -->
+  <div class="overlay-3d-ui" id="overlay3dUi">
+    <!-- 奶蛙互动气泡 -->
+    <div id="frogSpeechBubble" class="frog-speech-3d" hidden></div>
+
+    <!-- 3D 信封悬停预览卡 -->
+    <div id="hoverEnvelopeCard" class="hover-env-card" role="tooltip" hidden>
+      <div class="hover-env-photo" id="hoverEnvPhotoWrap" hidden>
+        <img id="hoverEnvPhotoImg" src="" alt="祝福照片预览" />
+      </div>
+      <div class="hover-env-info">
+        <div class="hover-env-author" id="hoverEnvAuthor"></div>
+        <div class="hover-env-snippet" id="hoverEnvSnippet"></div>
+        <div class="hover-env-cta">点击拆开信封 →</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 顶部磨砂玻璃导航栏 -->
+  <header class="top-bar">
+    <div class="brand-cluster">
+      <div class="brand">
+        <div class="brand-orb" aria-hidden="true">
+          <span class="orb-eyes"><i></i><i></i></span>
+          <span class="orb-smile"></span>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">奶蛙圣诞树</h1>
+          <p class="brand-subtitle">拖拽 360° 旋转 · 滚轮缩放 · 点击信封拆阅</p>
+        </div>
+      </div>
+
+      <div class="stat-pills">
+        <span class="stat-pill" title="树上奶蛙数量">
+          <span class="stat-dot dot-frog"></span>
+          <span>奶蛙 <strong id="frogCountBadge">66</strong></span>
+        </span>
+        <button type="button" id="btnAutoRotate" class="stat-pill interactive active" title="开启或暂停 3D 自动旋转" aria-pressed="true">
+          <span>🔄 自转中</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button id="btnShare" class="icon-pill share-pill" type="button" title="复制链接分享给朋友写寄语">
+        <span aria-hidden="true">🔗</span>
+        <span>分享</span>
+      </button>
+      <button id="btnWishList" class="icon-pill highlight-pill" type="button" title="打开圣诞树祝福信箱">
+        <span aria-hidden="true">💌</span>
+        <span>信箱</span>
+        <strong id="wishCountBadge">0</strong>
+      </button>
+      <button id="btnCapture" class="icon-pill" type="button" title="生成当前视角圣诞树纪念明信片">
+        <span aria-hidden="true">📸</span>
+        <span class="hide-sm">合影留念</span>
+      </button>
+      <button id="btnSnow" class="icon-pill active" type="button" title="切换 3D 飘雪星尘" aria-pressed="true">
+        <span aria-hidden="true">❄️</span>
+        <span class="hide-sm">飘雪</span>
+      </button>
+      <button id="btnMusic" class="icon-pill" type="button" title="开启或关闭圣诞八音盒" aria-pressed="false">
+        <span aria-hidden="true">🎵</span>
+        <span class="hide-sm">八音盒</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 左侧：高定星夜灯光配色切换栏 -->
+  <nav class="palette-rail" id="paletteRail" aria-label="切换圣诞树主题配色">
+    <button type="button" class="palette-orb active" data-palette="emerald" title="翡翠星夜 & 香槟金" aria-label="翡翠星夜配色">
+      <span class="orb-swatch swatch-emerald"></span>
+    </button>
+    <button type="button" class="palette-orb" data-palette="aurora" title="极光冰蓝 & 银星" aria-label="极光冰蓝配色">
+      <span class="orb-swatch swatch-aurora"></span>
+    </button>
+    <button type="button" class="palette-orb" data-palette="crimson" title="圣诞绯红 & 鎏金" aria-label="圣诞绯红配色">
+      <span class="orb-swatch swatch-crimson-gold"></span>
+    </button>
+    <button type="button" class="palette-orb" data-palette="sakura" title="星云莓粉 & 玫瑰金" aria-label="星云莓粉配色">
+      <span class="orb-swatch swatch-sakura"></span>
+    </button>
+  </nav>
+
+  <!-- 底部控制坞 + 写祝福主入口 -->
+  <div class="bottom-hub">
+    <!-- 奶蛙材质、表情、视角与趣味互动控制条 -->
+    <div class="studio-bar" role="toolbar" aria-label="3D 圣诞树与奶蛙互动控制">
+      <!-- 视角预设 -->
+      <div class="ctrl-group" id="cameraPresetGroup" aria-label="视角切换">
+        <button type="button" class="chip-btn active" data-cam="standard" title="标准全景视角">全景</button>
+        <button type="button" class="chip-btn" data-cam="low" title="低角度梦幻仰视">仰望</button>
+        <button type="button" class="chip-btn" data-cam="macro" title="拉近欣赏奶蛙与信封细节">微距</button>
+      </div>
+
+      <span class="ctrl-divider" aria-hidden="true"></span>
+
+      <!-- 奶蛙皮肤釉色 -->
+      <div class="ctrl-group" id="glazeGroup" aria-label="奶蛙色彩材质">
+        <button type="button" class="glaze-dot active" data-glaze="mochi" title="原味奶油黄" aria-label="原味奶油黄"></button>
+        <button type="button" class="glaze-dot" data-glaze="celadon" title="青瓷嫩蛙绿" aria-label="青瓷嫩蛙绿"></button>
+        <button type="button" class="glaze-dot" data-glaze="amber" title="焦糖暖琥珀" aria-label="焦糖暖琥珀"></button>
+        <button type="button" class="glaze-dot" data-glaze="velvet" title="蜜桃天鹅绒" aria-label="蜜桃天鹅绒"></button>
+      </div>
+
+      <!-- 奶蛙表情（默认百变神态：不同奶蛙各自呈现呆萌、大笑、弯眼、好奇o嘴与单眼Wink） -->
+      <div class="ctrl-group" id="moodGroup" aria-label="奶蛙神态">
+        <button type="button" class="chip-btn active" data-mood="varied" title="百变神态（每只奶蛙拥有不同表情）">🎭 百变</button>
+        <button type="button" class="chip-btn" data-mood="flat" title="全员招牌呆萌一字嘴">😐</button>
+        <button type="button" class="chip-btn" data-mood="joy" title="全员开心大笑">😄</button>
+        <button type="button" class="chip-btn" data-mood="serene" title="全员治愈弯眼">😌</button>
+      </div>
+
+      <span class="ctrl-divider hide-xs" aria-hidden="true"></span>
+
+      <!-- 趣味互动 -->
+      <div class="ctrl-group">
+        <button type="button" id="btnAddFrog" class="chip-btn" title="在树上再挂一只 3D 奶蛙">+ 奶蛙</button>
+        <button type="button" id="btnGather" class="chip-btn" title="召唤奶蛙滑下圣诞树围坐聚会" aria-pressed="false">🎪 围坐聚会</button>
+      </div>
+    </div>
+
+    <!-- 主行动按钮：写祝福 / 上传照片 -->
+    <div class="cta-row">
+      <button id="btnOpenCompose" class="primary-cta" type="button">
+        <span class="cta-shimmer" aria-hidden="true"></span>
+        <span class="cta-icon" aria-hidden="true">✉️</span>
+        <span>写一封祝福 · 挂上圣诞树</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       写祝福 & 上传照片弹窗
+       ============================================================ -->
+  <div class="modal-backdrop" id="composeModal" role="dialog" aria-modal="true" aria-labelledby="composeTitle" hidden>
+    <div class="modal-card compose-card">
+      <button class="modal-close" type="button" data-close-modal="composeModal" aria-label="关闭写祝福窗口">✕</button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">🎄 化作 3D 信封与发光相框挂上枝头</span>
+        <h2 id="composeTitle">写给奶蛙圣诞树的一封冬日来信</h2>
+      </div>
+
+      <form id="composeForm" class="compose-form" novalidate>
+        <div class="form-row">
+          <label for="inputAuthor">你的署名 <span class="required">*</span></label>
+          <input
+            id="inputAuthor"
+            name="author"
+            type="text"
+            maxlength="20"
+            placeholder="例如：捧着热可可的奶蛙"
+            required
+          />
+        </div>
+
+        <div class="form-row">
+          <div class="label-with-action">
+            <label for="inputMessage">圣诞祝福语 <span class="required">*</span></label>
+            <button type="button" id="btnInspire" class="inspire-btn">✨ 随机灵感</button>
+          </div>
+          <textarea
+            id="inputMessage"
+            name="message"
+            rows="3"
+            maxlength="320"
+            placeholder="写下你的圣诞祝福、新年愿望，或想对点开这封信的人说的话..."
+            required
+          ></textarea>
+          <div class="char-counter"><span id="charCount">0</span> / 320</div>
+        </div>
+
+        <div class="form-split">
+          <div class="form-row">
+            <label>3D 信封配色</label>
+            <div class="style-picker" id="envelopeColorPicker" role="radiogroup" aria-label="选择信封颜色">
+              <button type="button" class="color-swatch selected" data-color="crimson" aria-checked="true">
+                <span class="swatch-dot swatch-crimson"></span>
+                <span>圣诞红</span>
+              </button>
+              <button type="button" class="color-swatch" data-color="cream" aria-checked="false">
+                <span class="swatch-dot swatch-cream"></span>
+                <span>奶油金</span>
+              </button>
+              <button type="button" class="color-swatch" data-color="midnight" aria-checked="false">
+                <span class="swatch-dot swatch-midnight"></span>
+                <span>星夜蓝</span>
+              </button>
+              <button type="button" class="color-swatch" data-color="pine" aria-checked="false">
+                <span class="swatch-dot swatch-pine"></span>
+                <span>松枝绿</span>
+              </button>
+              <button type="button" class="color-swatch" data-color="blush" aria-checked="false">
+                <span class="swatch-dot swatch-blush"></span>
+                <span>莓果粉</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label>火漆蜡封图案</label>
+            <div class="seal-picker" id="sealPicker" role="radiogroup" aria-label="选择火漆印章">
+              <button type="button" class="seal-btn selected" data-seal="🐸" aria-checked="true" title="奶蛙印章">🐸</button>
+              <button type="button" class="seal-btn" data-seal="⭐" aria-checked="false" title="星光印章">⭐</button>
+              <button type="button" class="seal-btn" data-seal="❄️" aria-checked="false" title="雪花印章">❄️</button>
+              <button type="button" class="seal-btn" data-seal="🎄" aria-checked="false" title="圣诞树印章">🎄</button>
+              <button type="button" class="seal-btn" data-seal="❤️" aria-checked="false" title="爱心印章">❤️</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>附上一张照片 <span class="optional">（选填 · 带照片的信封会在树枝上露出迷你小相片角，拆信可看拍立得大图）</span></label>
+          <div class="upload-zone" id="uploadZone">
+            <input id="inputPhoto" type="file" accept="image/*" hidden />
+            <div class="upload-placeholder" id="uploadPlaceholder">
+              <span class="upload-icon" aria-hidden="true">📷</span>
+              <p class="upload-title">点击选择或拖拽一张照片到这里</p>
+              <p class="upload-hint">支持 JPG / PNG / WebP，自动压缩保存在本地，挂上树后可点击放大查看</p>
+            </div>
+            <div class="upload-preview" id="uploadPreview" hidden>
+              <div class="mini-polaroid">
+                <img id="previewImg" src="" alt="待上传照片预览" />
+                <div class="mini-polaroid-bar">
+                  <span id="previewMeta">已准备好照片</span>
+                  <button type="button" id="btnRemovePhoto" class="text-danger-btn">移除照片</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="form-error" id="composeError" role="alert" hidden></p>
+
+        <div class="form-actions">
+          <button type="button" class="secondary-btn" data-close-modal="composeModal">返回看树</button>
+          <button type="submit" class="primary-btn" id="btnSubmitWish">
+            <span>封口并挂上 3D 圣诞树</span>
+            <span aria-hidden="true">✨</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       拆信阅读弹窗
+       ============================================================ -->
+  <div class="modal-backdrop" id="readModal" role="dialog" aria-modal="true" aria-labelledby="readAuthorTitle" hidden>
+    <div class="modal-card read-card" id="readCard">
+      <button class="modal-close" type="button" data-close-modal="readModal" aria-label="关闭信件">✕</button>
+
+      <div class="letter-envelope-flap" id="letterFlap">
+        <span class="letter-index-pill" id="readIndexPill">1 / 1</span>
+        <div class="letter-seal-badge" id="readSeal">🐸</div>
+      </div>
+
+      <div class="letter-paper">
+        <div class="letter-meta">
+          <div>
+            <span class="letter-tag">🎄 来自 3D 奶蛙圣诞树的信封</span>
+            <h2 id="readAuthorTitle" class="letter-author">署名</h2>
+          </div>
+          <time id="readDate" class="letter-date"></time>
+        </div>
+
+        <div class="letter-body" id="readMessage"></div>
+
+        <!-- 拍立得照片展示区 -->
+        <div class="letter-photo-section" id="readPhotoSection" hidden>
+          <figure class="polaroid-card" id="readPolaroidBtn" tabindex="0" role="button" aria-label="点击查看大图">
+            <div class="polaroid-img-wrap">
+              <img id="readPhotoImg" src="" alt="祝福附带的照片" />
+            </div>
+            <figcaption class="polaroid-caption">
+              <span>📸 挂在树枝上的冬日瞬间</span>
+              <span class="zoom-tip">点击放大</span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="letter-footer">
+          <div class="letter-footer-left">
+            <button type="button" class="like-btn" id="btnLikeWish">
+              <span aria-hidden="true">🌟</span>
+              <span>送星光</span>
+              <strong id="readLikes">0</strong>
+            </button>
+            <button type="button" class="nav-letter-btn" id="btnPrevWish" title="查看上一封信">‹ 上一封</button>
+            <button type="button" class="nav-letter-btn" id="btnNextWish" title="查看下一封信">下一封 ›</button>
+          </div>
+
+          <div class="letter-footer-right">
+            <button type="button" class="ghost-danger-btn" id="btnDeleteWish" hidden>撤下</button>
+            <button type="button" class="secondary-btn" id="btnLocateOnTree" title="将 3D 圣诞树旋转到这封信的位置">定位树枝</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       圣诞树纪念明信片截帧弹窗
+       ============================================================ -->
+  <div class="modal-backdrop" id="captureModal" role="dialog" aria-modal="true" aria-labelledby="captureTitle" hidden>
+    <div class="modal-card capture-card">
+      <button class="modal-close" type="button" data-close-modal="captureModal" aria-label="关闭合影窗口">✕</button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">📸 3D 圣诞树定格瞬间</span>
+        <h2 id="captureTitle">奶蛙圣诞树 · 星夜纪念卡</h2>
+      </div>
+      <div class="capture-frame">
+        <img id="capturePreviewImg" src="" alt="3D 圣诞树纪念快照" />
+      </div>
+      <div class="form-actions">
+        <button type="button" class="secondary-btn" data-close-modal="captureModal">继续转树</button>
+        <a id="btnDownloadCapture" class="primary-btn download-link" download="milk-frog-christmas-tree.png" href="#">
+          <span>保存高清图片</span>
+          <span aria-hidden="true">⬇️</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       全部祝福信箱侧边抽屉
+       ============================================================ -->
+  <aside class="drawer-backdrop" id="wishDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div>
+          <h2 id="drawerTitle">圣诞树星夜信箱</h2>
+          <p class="drawer-sub" id="drawerSub">共 0 封祝福挂在树上</p>
+        </div>
+        <button class="modal-close drawer-close" type="button" data-close-modal="wishDrawer" aria-label="关闭信箱列表">✕</button>
+      </div>
+
+      <div class="drawer-filters">
+        <button type="button" class="filter-chip active" data-filter="all">全部信封</button>
+        <button type="button" class="filter-chip" data-filter="photo">📸 含照片</button>
+      </div>
+
+      <div class="drawer-list" id="drawerList"></div>
+
+      <div class="drawer-footer">
+        <button type="button" class="primary-btn full-width" id="btnDrawerCompose">✉️ 我也要写一封挂上树</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============================================================
+       分享链接给朋友写寄语弹窗
+       ============================================================ -->
+  <div class="modal-backdrop" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareTitle" hidden>
+    <div class="modal-card share-card">
+      <button class="modal-close" type="button" data-close-modal="shareModal" aria-label="关闭分享窗口">✕</button>
+      <div class="modal-header">
+        <span class="modal-eyebrow">🎁 邀请朋友们一起来挂冬日寄语</span>
+        <h2 id="shareTitle">分享你的奶蛙圣诞树</h2>
+      </div>
+
+      <div class="share-status-box" id="shareModeBox">
+        <span class="status-dot" id="shareModeDot"></span>
+        <div class="status-text">
+          <strong id="shareModeLabel">正在检测同步状态...</strong>
+          <p id="shareModeDesc"></p>
+        </div>
+      </div>
+
+      <div class="compose-form">
+        <div class="form-row">
+          <label for="inputShareTreeName">自定义你的圣诞树名称 <span class="optional">（选填 · 朋友点开会看到这个专属标题）</span></label>
+          <input id="inputShareTreeName" type="text" maxlength="20" placeholder="例如：小明的奶蛙圣诞树" />
+        </div>
+
+        <div class="form-row">
+          <label for="shareLinkOutput">专属分享链接</label>
+          <div class="share-link-row">
+            <input id="shareLinkOutput" type="text" readonly />
+            <button type="button" id="btnCopyUrlOnly" class="secondary-btn">复制链接</button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label for="shareInvitePreview">微信 / QQ 邀请文案预览</label>
+          <textarea id="shareInvitePreview" rows="3" readonly></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="secondary-btn" data-close-modal="shareModal">关闭</button>
+          <button type="button" id="btnCopyInviteAll" class="primary-btn">
+            <span>一键复制邀请语 + 链接</span>
+            <span aria-hidden="true">✨</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 照片全屏灯箱 -->
+  <div class="lightbox-backdrop" id="photoLightbox" role="dialog" aria-modal="true" aria-label="照片大图预览" hidden>
+    <button class="lightbox-close" type="button" id="btnCloseLightbox" aria-label="关闭大图">✕</button>
+    <figure class="lightbox-figure">
+      <img id="lightboxImg" src="" alt="放大查看的照片" />
+      <figcaption id="lightboxCaption"></figcaption>
+    </figure>
+  </div>
+
+  <!-- 全局轻提示 Toast -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- 脚本按序加载（兼容本地双击打开、静态托管与全栈服务端） -->
+  <script defer src="./js/cloud-config.js"></script>
+  <script defer src="./js/vendor/three.min.js"></script>
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/storage.js"></script>
+  <script defer src="./js/frog-model-3d.js"></script>
+  <script defer src="./js/tree-scene-3d.js"></script>
+  <script defer src="./js/app.js"></script>
+</body>
+</html>

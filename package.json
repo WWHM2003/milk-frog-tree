@@ -1,0 +1,12 @@
+{
+  "name": "milk-frog-christmas-tree",
+  "version": "1.0.0",
+  "description": "3D 可旋转百变奶蛙粒子圣诞树 · 支持多人在线写寄语、上传照片与分享链接",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}
