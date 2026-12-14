@@ -26,12 +26,12 @@
 
     // 方式二：Supabase 云端多人共享配置（不使用则保持为空字符串）
     supabase: {
-      url: '',      // 例如：'https://xxxxxxxx.supabase.co'
-      anonKey: ''   // 例如：'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+      url: 'https://cgwmfdjbwzpsavddwrep.supabase.co',      // 例如：'https://xxxxxxxx.supabase.co'
+      anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNnd21mZGpid3pwc2F2ZGR3cmVwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMjkyMjIsImV4cCI6MjExMjgwNTIyMn0.Fc1x54JeikGdSuEgO8TFqzwMrywXOtCYPAMps18Z3K0'   // 例如：'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
     },
 
     // 多人在线模式下，自动静默拉取朋友新寄语的时间间隔（毫秒，默认 15 秒）
     pollIntervalMs: 15000
   };
 })(window);
-supabase: { url: 'https://cgwmfdjbwzpsavddwrep.supabase.co', anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNnd21mZGpid3pwc2F2ZGR3cmVwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMjkyMjIsImV4cCI6MjExMjgwNTIyMn0.Fc1x54JeikGdSuEgO8TFqzwMrywXOtCYPAMps18Z3K0' }
+
