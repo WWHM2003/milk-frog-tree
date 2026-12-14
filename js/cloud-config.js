@@ -34,3 +34,4 @@
     pollIntervalMs: 15000
   };
 })(window);
+supabase: { url: 'https://cgwmfdjbwzpsavddwrep.supabase.co', anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNnd21mZGpid3pwc2F2ZGR3cmVwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMjkyMjIsImV4cCI6MjExMjgwNTIyMn0.Fc1x54JeikGdSuEgO8TFqzwMrywXOtCYPAMps18Z3K0' }
